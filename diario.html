@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diario de Bienestar y Creatividad</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body { font-family: Arial, sans-serif; margin:0; padding:20px; background:#f7f7f7; color:#111;}
+.container{max-width:900px; margin:0 auto;}
+h1,h2{margin:0 0 10px 0;}
+.card{background:#fff; padding:16px; border-radius:10px; margin-bottom:16px; box-shadow:0 2px 5px rgba(0,0,0,0.1);}
+label{display:block; margin-top:10px; font-weight:bold;}
+textarea, input, select{width:100%; padding:8px; margin-top:4px; border-radius:6px; border:1px solid #ccc; font-size:14px;}
+textarea{resize:vertical;}
+button{padding:8px 12px; border:none; border-radius:6px; cursor:pointer; margin-top:8px;}
+#floatingBtn { position:fixed; bottom:20px; right:20px; background:#2563eb; color:white; border:none; border-radius:50%; width:60px; height:60px; font-size:30px; cursor:pointer; z-index:1000;}
+#modalOverlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:999; }
+#modal { background:white; max-width:400px; width:90%; margin:100px auto; padding:20px; border-radius:10px; position:relative; box-shadow:0 5px 15px rgba(0,0,0,0.3); }
+#modal h2{margin-top:0;}
+#history{margin-top:15px; max-height:150px; overflow-y:auto; border:1px solid #ddd; padding:5px; border-radius:6px; background:#f0f0f0;}
+#stats{margin-top:10px; font-size:14px; color:#333;}
+canvas{background:#fff; margin-top:15px; border-radius:10px; padding:10px;}
+</style>
+</head>
+<body>
+
+<div class="container">
+<h1>Diario de Bienestar y Creatividad</h1>
+
+<div class="card">
+<h2>Ritual de Transición</h2>
+<label>Intención breve</label>
+<textarea id="intencion" placeholder="Escribe tu intención para hoy."></textarea>
+
+<label>Cierre del modo productivo</label>
+<textarea id="pendientes" placeholder="Anota tareas pendientes sin analizarlas."></textarea>
+
+<label>Gesto físico o nota de cierre</label>
+<textarea id="cierreGesto" placeholder="Ej: cambiar de habitación, respirar profundo, guardar laptop."></textarea>
+
+<label>Respiración de recalibración</label>
+<textarea id="respiracion" placeholder="Inhala 4s, retén 2s, exhala 6s — repetir 5 veces."></textarea>
+
+<label>Apertura sensorial</label>
+<textarea id="aperturaSensorial" placeholder="Describe luz, música, vela, planta u objeto inspirador."></textarea>
+
+<label>Entrada al modo creativo</label>
+<textarea id="actividadCreativa" placeholder="Actividad libre: dibujar, escribir, explorar, soñar despierto."></textarea>
+
+<label>Cierre opcional</label>
+<textarea id="cierre" placeholder="Frase para cerrar el día. Ej: 'Hoy descubrí que…'"></textarea>
+
+<button id="guardarRitual">Guardar Ritual</button>
+</div>
+
+<div class="card">
+<h2>Reflexión y Gratitud</h2>
+<label>Cómo me ha ido el día</label>
+<textarea id="reflexion" placeholder="Describe tu día, emociones y aprendizajes."></textarea>
+
+<label>Gratitud</label>
+<textarea id="gratitud" placeholder="1–3 cosas por las que estás agradecido."></textarea>
+</div>
+
+<div class="card">
+<h2>Estadísticas del Día</h2>
+<canvas id="chart"></canvas>
+</div>
+
+</div>
+
+<button id="floatingBtn">+</button>
+
+<div id="modalOverlay">
+  <div id="modal">
+    <h2>Registro Rápido</h2>
+    <label>Estado emocional (1–5)</label>
+    <input type="number" id="estado" min="1" max="5">
+    <label>Nivel de energía (1–5)</label>
+    <input type="number" id="energia" min="1" max="5">
+    <label>Nivel de estrés (1–5)</label>
+    <input type="number" id="estres" min="1" max="5">
+    <label>Actividad actual</label>
+    <select id="actividad">
+      <option value="Trabajo">Trabajo</option>
+      <option value="Descanso">Descanso</option>
+      <option value="Social">Social</option>
+      <option value="Creativo">Creativo</option>
+      <option value="Otro">Otro</option>
+    </select>
+    <label>Notas rápidas</label>
+    <textarea id="notas" placeholder="Escribe algo breve..."></textarea>
+    <div>
+      <button id="saveBtn">Guardar</button>
+      <button id="closeBtn">Cerrar</button>
+    </div>
+    <div id="history"></div>
+    <div id="stats"></div>
+  </div>
+</div>
+
+<script>
+// Fecha
+const fechaHoy = new Date().toISOString().split('T')[0];
+const ritualKey = 'ritual_'+fechaHoy;
+const registroKey = 'bienestar_'+fechaHoy;
+
+// Guardar Ritual
+document.getElementById('guardarRitual').onclick = ()=>{
+  const data={};
+  ['intencion','pendientes','cierreGesto','respiracion','aperturaSensorial','actividadCreativa','cierre','reflexion','gratitud'].forEach(id=>{
+    data[id]=document.getElementById(id).value;
+  });
+  data._ts=Date.now();
+  localStorage.setItem(ritualKey, JSON.stringify(data));
+  alert('Ritual guardado!');
+}
+
+// Modal flotante
+const floatingBtn=document.getElementById('floatingBtn');
+const modalOverlay=document.getElementById('modalOverlay');
+const closeBtn=document.getElementById('closeBtn');
+const saveBtn=document.getElementById('saveBtn');
+const historyEl=document.getElementById('history');
+const statsEl=document.getElementById('stats');
+
+floatingBtn.onclick=()=>{ modalOverlay.style.display='block'; loadHistory(); }
+closeBtn.onclick=()=>{ modalOverlay.style.display='none'; }
+
+function loadHistory(){
+  const raw = localStorage.getItem(registroKey);
+  let registros = raw ? JSON.parse(raw) : [];
+  historyEl.innerHTML = registros.map(r=>`<div>[${r.hora}] ${r.actividad} - Emo:${r.estado} Ene:${r.energia} Estr:${r.estres}<br>${r.notas}</div>`).join('<hr>');
+  updateStats(registros);
+  updateChart(registros);
+}
+
+function updateStats(registros){
+  if(!registros.length){ statsEl.textContent='No hay registros aún'; return; }
+  let sumE=0,sumEn=0,sumS=0;
+  registros.forEach(r=>{ sumE+=parseInt(r.estado); sumEn+=parseInt(r.energia); sumS+=parseInt(r.estres); });
+  statsEl.textContent=`Promedio Estado: ${(sumE/registros.length).toFixed(2)}, Energía: ${(sumEn/registros.length).toFixed(2)}, Estrés: ${(sumS/registros.length).toFixed(2)}, Entradas: ${registros.length}`;
+}
+
+saveBtn.onclick=()=>{
+  const estado=document.getElementById('estado').value;
+  const energia=document.getElementById('energia').value;
+  const estres=document.getElementById('estres').value;
+  const actividad=document.getElementById('actividad').value;
+  const notas=document.getElementById('notas').value;
+  const hora=new Date().toLocaleTimeString();
+
+  if(!estado || !energia || !estres){ alert('Completa todos los valores numéricos'); return; }
+
+  let registros = localStorage.getItem(registroKey) ? JSON.parse(localStorage.getItem(registroKey)) : [];
+  registros.push({estado,energia,estres,actividad,notas,hora});
+  localStorage.setItem(registroKey, JSON.stringify(registros));
+
+  document.getElementById('estado').value='';
+  document.getElementById('energia').value='';
+  document.getElementById('estres').value='';
+  document.getElementById('notas').value='';
+  document.getElementById('actividad').value='Trabajo';
+
+  loadHistory();
+}
+
+// Recordatorio opcional cada 2 horas
+setInterval(()=>{
+  if(confirm('¿Quieres registrar cómo te sientes ahora?')){
+    modalOverlay.style.display='block';
+    loadHistory();
+  }
+},7200000); // 2 horas
+
+// Chart.js
+let chart;
+function updateChart(registros){
+  const labels = registros.map(r=>r.hora);
+  const estados = registros.map(r=>r.estado);
+  const energias = registros.map(r=>r.energia);
+  const estreses = registros.map(r=>r.estres);
+  const ctx = document.getElementById('chart').getContext('2d');
+  if(chart) chart.destroy();
+  chart = new Chart(ctx,{
+    type:'line',
+    data:{
+      labels,
+      datasets:[
+        {label:'Estado emocional', data:estados, borderColor:'blue', fill:false, tension:0.2},
+        {label:'Energía', data:energias, borderColor:'green', fill:false, tension:0.2},
+        {label:'Estrés', data:estreses, borderColor:'red', fill:false, tension:0.2},
+      ]
+    },
+    options:{
+      responsive:true,
+      scales:{ y:{beginAtZero:true, min:0, max:5} }
+    }
+  });
+}
+
+// Cargar ritual al abrir
+window.onload = ()=>{
+  const raw = localStorage.getItem(ritualKey);
+  if(raw){
+    const r=JSON.parse(raw);
+    Object.keys(r).forEach(k=>{
+      if(document.getElementById(k)) document.getElementById(k).value=r[k];
+    });
+  }
+  loadHistory();
+};
+</script>
+
+</body>
+</html>
+
