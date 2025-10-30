@@ -211,6 +211,53 @@ window.onload = ()=>{
   }
   loadHistory();
 };
+  // Exportar datos
+function exportarDatos(){
+  const ritual = localStorage.getItem(ritualKey);
+  const registros = localStorage.getItem(registroKey);
+  const data = {ritual, registros};
+  const blob = new Blob([JSON.stringify(data)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `diario_${fechaHoy}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Importar datos
+function importarDatos(file){
+  const reader = new FileReader();
+  reader.onload = e=>{
+    try{
+      const data = JSON.parse(e.target.result);
+      if(data.ritual) localStorage.setItem(ritualKey, data.ritual);
+      if(data.registros) localStorage.setItem(registroKey, data.registros);
+      alert('Datos importados correctamente');
+      loadHistory();
+      // Cargar ritual en campos
+      const r = data.ritual ? JSON.parse(data.ritual) : {};
+      Object.keys(r).forEach(k=>{
+        if(document.getElementById(k)) document.getElementById(k).value=r[k];
+      });
+    }catch(err){
+      alert('Archivo no válido');
+    }
+  };
+  reader.readAsText(file);
+}
+
+// Botones para exportar/importar
+const exportBtn = document.createElement('button');
+exportBtn.textContent = 'Exportar día';
+exportBtn.onclick = exportarDatos;
+document.body.prepend(exportBtn);
+
+const importBtn = document.createElement('input');
+importBtn.type = 'file';
+importBtn.accept = '.json';
+importBtn.onchange = e=>importarDatos(e.target.files[0]);
+document.body.prepend(importBtn);
 </script>
 
 </body>
